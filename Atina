@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Yunan Adaları Harita Turu</title>
+
+  <!-- Leaflet (CDN) -->
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css"
+        integrity="sha256-p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=" crossorigin=""/>
+  <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"
+          integrity="sha256-20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=" crossorigin=""></script>
+
+  <style>
+    html, body { height: 100%; margin: 0; }
+    #map { width: 100%; height: 100%; }
+    .leaflet-tooltip.permanent-label {
+      background: rgba(255,255,255,0.85);
+      border: 1px solid rgba(0,0,0,0.2);
+      font-size: 14px;
+      padding: 2px 6px;
+      border-radius: 6px;
+      box-shadow: 0 1px 4px rgba(0,0,0,0.1);
+    }
+    .control-panel {
+      position: absolute;
+      top: 12px;
+      left: 12px;
+      z-index: 1000;
+      background: rgba(255,255,255,0.95);
+      padding: 10px 12px;
+      border-radius: 12px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.12);
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+    }
+    .control-panel button, .control-panel select, .control-panel input[type="checkbox"] {
+      font-size: 14px;
+      margin-right: 6px;
+    }
+    .brand {
+      font-weight: 700;
+      font-size: 14px;
+      margin-bottom: 6px;
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+  <div class="control-panel">
+    <div class="brand">Yunan Adaları Harita Turu</div>
+    <button id="toggleBtn">▶ Başlat</button>
+    <label for="speed">Hız:</label>
+    <select id="speed">
+      <option value="slow">Yavaş</option>
+      <option value="normal" selected>Normal</option>
+      <option value="fast">Hızlı</option>
+    </select>
+    <label><input type="checkbox" id="loop" checked> Döngü</label>
+  </div>
+
+  <script>
+    var map = L.map('map').setView([38.6, 23.5], 6);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      maxZoom: 19,
+      attribution: '© OpenStreetMap katkıcıları'
+    }).addTo(map);
+
+    const places = [
+      { name: "Sakız (Chios)", coords: [38.367, 26.133] },
+      { name: "Tinos", coords: [37.536, 25.163] },
+      { name: "Spetses", coords: [37.262, 23.154] },
+      { name: "Hydra", coords: [37.350, 23.466] },
+      { name: "Poros", coords: [37.485, 23.451] },
+      { name: "Korint Kanalı", coords: [37.930, 22.995] },
+      { name: "Lefkada", coords: [38.706, 20.640] },
+      { name: "İtea", coords: [38.433, 22.425] },
+      { name: "Kefalonya", coords: [38.175, 20.569] },
+      { name: "Paksos", coords: [39.200, 20.183] },
+      { name: "Zakintos", coords: [37.787, 20.899] }
+    ];
+
+    const markers = places.map(p => {
+      const m = L.circleMarker(p.coords, { radius: 6, weight: 2 });
+      m.bindTooltip(p.name, { permanent: true, className: 'permanent-label', direction: 'top', offset: [0, -10] });
+      m.addTo(map);
+      return m;
+    });
+
+    let idx = 0;
+    let playing = false;
+    let timer = null;
+
+    function getTimings() {
+      const sp = document.getElementById('speed').value;
+      if (sp === 'slow')   return { flyDur: 3.2, dwell: 2300, zoomOutDur: 2.4, gap: 900 };
+      if (sp === 'fast')   return { flyDur: 1.8, dwell: 1300, zoomOutDur: 1.4, gap: 500 };
+      return                 { flyDur: 2.4, dwell: 1800, zoomOutDur: 1.8, gap: 700 };
+    }
+
+    function flyToPlace(i) {
+      const t = getTimings();
+      const p = places[i];
+      map.flyTo(p.coords, 11, { animate: true, duration: t.flyDur });
+      highlight(p.coords);
+
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        map.flyTo(p.coords, 7, { animate: true, duration: t.zoomOutDur });
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+          idx = (idx + 1) % places.length;
+          if (playing || document.getElementById('loop').checked) {
+            flyToPlace(idx);
+          } else {
+            toggle(false);
+          }
+        }, t.gap);
+      }, t.dwell + t.flyDur * 1000);
+    }
+
+    function highlight(latlng) {
+      const r1 = L.circle(latlng, { radius: 1200, color: '#3388ff', weight: 2, opacity: 0.9, fillOpacity: 0.15 }).addTo(map);
+      const r2 = L.circle(latlng, { radius: 2400, color: '#3388ff', weight: 2, opacity: 0.5, fillOpacity: 0.05 }).addTo(map);
+      setTimeout(() => { map.removeLayer(r1); map.removeLayer(r2); }, 2200);
+    }
+
+    function toggle(force) {
+      if (typeof force === 'boolean') { playing = force; }
+      else { playing = !playing; }
+      document.getElementById('toggleBtn').textContent = playing ? "⏸ Duraklat" : "▶ Başlat";
+      if (playing) {
+        flyToPlace(idx);
+      } else {
+        clearTimeout(timer);
+      }
+    }
+
+    document.getElementById('toggleBtn').addEventListener('click', () => toggle());
+    document.getElementById('speed').addEventListener('change', () => {
+      if (playing) {
+        clearTimeout(timer);
+        flyToPlace(idx);
+      }
+    });
+  </script>
+</body>
+</html>
